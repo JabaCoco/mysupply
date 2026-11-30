@@ -92,9 +92,11 @@ export async function renameLot(id, { title, matiere, cours }) {
 }
 
 export async function deleteLot(id) {
-  await db.transaction('rw', db.rvLots, db.rvProgress, async () => {
+  await db.transaction('rw', db.rvLots, db.rvProgress, db.syncLog, async () => {
     await db.rvLots.delete(id)
     await db.rvProgress.where('lotId').equals(id).delete()
+    // Annonce la suppression au compte (si on est connecté) pour que les autres appareils suppriment ce lot aussi
+    await db.syncLog.put({ id: `del|rvLots|${id}`, at: Date.now() })
   })
 }
 

@@ -26,6 +26,10 @@ import { validateBackup, mergeRow, BACKUP_FORMAT } from '../src/lib/revBackup.js
 import { BADGES, BADGE_CATEGORIES, DAILY_GOAL, XP_PER_LEVEL, computeStats, earnedBadges, mergeBadge } from '../src/lib/badgeRules.js'
 import { FAV_TYPES, videoFav, articleFav, lessonFav, cardFav, wordFav, atelierFav, clip } from '../src/lib/favoriteItems.js'
 import { dayKey } from '../src/lib/dates.js'
+import { SYNC_TABLES, canon } from '../src/lib/syncMerge.js'
+import { checkPassword, checkPseudo, emailOf, friendlyAuthError, isNetworkError, normalizePseudo, pseudoOf } from '../src/lib/accountRules.js'
+import { keyKind } from '../src/lib/supabaseClient.js'
+import { SUPABASE_KEY, SUPABASE_URL } from '../src/lib/supabaseConfig.js'
 import { evaluateFormula, canonicalName } from '../src/lib/excel/evaluate.js'
 import { functionsUsed, parseFormula } from '../src/lib/excel/parser.js'
 import { unitStyle } from '../src/pages/anglais/unitStyle.js'
@@ -493,7 +497,8 @@ for (let i = 0; i < 120; i++) {
   if (validateBackup(good.replace('"id": "l1"', '"x": "l1"'), schema).ok) fail(w, 'une ligne sans clé doit être refusée')
   if (mergeRow('activity', { date: 'd', xp: 30 }, { date: 'd', xp: 50 }).xp !== 50 || mergeRow('activity', { date: 'd', xp: 60 }, { date: 'd', xp: 50 }).xp !== 60) fail(w, 'fusion des XP : on garde le plus haut')
   if (mergeRow('rvProgress', { last: '2026-01-02' }, { last: '2026-01-05' }).last !== '2026-01-05') fail(w, 'fusion de la progression : le plus récent gagne')
-  if (mergeRow('lessons', { id: 'a', v: 1 }, { id: 'a', v: 2 }).v !== 1) fail(w, 'fusion : ce qui existe déjà est conservé pour les autres tables')
+  if (mergeRow('meta', { key: 'a', v: 1 }, { key: 'a', v: 2 }).v !== 1) fail(w, 'fusion : ce qui existe déjà est conservé pour les tables non synchronisées (réglages)')
+  if (mergeRow('lessons', { id: 'a', bestScore: 4 }, { id: 'a', bestScore: 2 }).bestScore !== 4 || mergeRow('lessons', { id: 'a', bestScore: 2 }, { id: 'a', bestScore: 4 }).bestScore !== 4) fail(w, 'fusion des leçons : le meilleur score gagne, dans les deux sens')
 }
 
 // ---------- Power Query et Power BI (Atelier) ----------
@@ -867,6 +872,81 @@ for (let i = 0; i < 120; i++) {
   for (const f of [vf, af, cf, wordFav({ en: 'a', fr: 'b', def: 'c' }), lessonFav({ key: 'a/b', title: 'T' }), atelierFav({ key: 'k', title: 'T', to: '/atelier/x' })]) if (!types.has(f.type)) fail(w, `type de favori inconnu : ${f.type}`)
 
   console.log(`Badges : ${BADGES.length} badges dans ${BADGE_CATEGORIES.length} catégories (tous gagnables, dates et fusion vérifiées) · Favoris : fabriques, fusion et sauvegarde vérifiées`)
+}
+
+// ---------- Synchronisation avec le compte (règles de fusion, moteur avec deux faux appareils) ----------
+{
+  const { syncTests } = await import('./sync-tests.mjs')
+  await syncTests(fail)
+}
+
+// ---------- Comptes : règles du pseudo et du mot de passe, clés, sécurité ----------
+{
+  const w = 'Comptes'
+  const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url')
+  const jwt = (role) => `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ role, iss: 'supabase', ref: 'abcdefgh' })}.${'x'.repeat(20)}`
+
+  // pseudo et mot de passe
+  const okP = ['pseudo-test', 'Pseudo-Test ', 'jaba-coco', 'a_b', 'abc123', '9lives']
+  const koP = ['ab', 'x'.repeat(21), 'éric', 'a b', '-abc', '_abc', 'a@b.fr', 'a.b', '', '   ']
+  for (const p of okP) if (checkPseudo(p)) fail(w, `pseudo valable refusé : « ${p} »`)
+  for (const p of koP) if (!checkPseudo(p)) fail(w, `pseudo invalide accepté : « ${p} »`)
+  if (checkPassword('1234567') === null || checkPassword('12345678') !== null || checkPassword('é'.repeat(40)) === null) fail(w, 'règle du mot de passe (8 caractères minimum, 72 octets maximum)')
+  if (emailOf('  Pseudo-Test ') !== 'pseudo-test@mysupply.invalid' || normalizePseudo(' ABC ') !== 'abc') fail(w, 'adresse interne : minuscules, sans espaces, domaine .invalid')
+  if (!emailOf('x1').endsWith('.invalid')) fail(w, 'le domaine interne doit être en .invalid (réservé, jamais d\'e-mail envoyé)')
+  if (pseudoOf({ user_metadata: { pseudo: 'abc' }, email: 'zzz@mysupply.invalid' }) !== 'abc' || pseudoOf({ email: 'abc@mysupply.invalid' }) !== 'abc') fail(w, 'pseudo affiché')
+  // messages d'erreur
+  const fe = friendlyAuthError
+  if (!/incorrect/.test(fe({ code: 'invalid_credentials' })) || !/déjà pris/.test(fe({ code: 'user_already_exists' })) || !/déjà pris/.test(fe({ message: 'User already registered' }))) fail(w, 'messages de connexion / pseudo pris')
+  if (!/Internet/.test(fe({ name: 'AuthRetryableFetchError', message: 'Failed to fetch' })) || !/Trop d/.test(fe({ status: 429, message: 'rate limit' })) || !/adresse interne/.test(fe({ code: 'email_address_invalid' }))) fail(w, 'messages réseau / limite / adresse refusée')
+  if (!isNetworkError(new TypeError('Failed to fetch')) || isNetworkError({ message: 'invalid_credentials' })) fail(w, 'détection des erreurs réseau')
+
+  // clés : jamais de clé secrète
+  if (keyKind(jwt('anon')) !== 'anon' || keyKind(jwt('service_role')) !== 'secret' || keyKind('sb_publishable_abcdefghij') !== 'publishable' || keyKind(['sb', 'secret', 'abcdefghij'].join('_')) !== 'secret' || keyKind('') !== 'none' || keyKind('n-importe-quoi') !== 'unknown') fail(w, 'reconnaissance des clés (anon, publishable, secrète)')
+  if (keyKind(SUPABASE_KEY) === 'secret') fail(w, '⛔ une clé SECRÈTE est dans src/lib/supabaseConfig.js')
+  if (SUPABASE_URL && !/^https:\/\/[a-z0-9]{10,30}\.supabase\.co$/.test(SUPABASE_URL)) fail(w, `adresse du projet inattendue : ${SUPABASE_URL}`)
+  if (SUPABASE_KEY && !SUPABASE_URL) fail(w, 'une clé est renseignée sans adresse de projet')
+  // aucune clé secrète nulle part dans le dépôt (code, scripts, workflow, SQL, docs)
+  const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? (['node_modules', 'dist', '.git', 'rss'].includes(e.name) ? [] : walk(`${dir}/${e.name}`)) : [`${dir}/${e.name}`]))
+  const root = new URL('..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1').replace(/\/$/, '')
+  const files = ['src', 'scripts', 'supabase', '.github', 'public'].filter((d) => fs.existsSync(`${root}/${d}`)).flatMap((d) => walk(`${root}/${d}`)).concat(['index.html', 'vite.config.js', 'package.json', 'CLAUDE.md', 'A_VERIFIER.md'].map((f) => `${root}/${f}`).filter((f) => fs.existsSync(f)))
+  let scanned = 0
+  for (const f of files) {
+    if (/\.(png|ico|jpg|woff2?)$/.test(f)) continue
+    const text = fs.readFileSync(f, 'utf8')
+    scanned++
+    if (/sb_secret_[A-Za-z0-9_-]{10,}/.test(text)) fail(w, `clé secrète sb_secret_… trouvée dans ${f.replace(root, '')}`)
+    for (const m of text.matchAll(/eyJ[A-Za-z0-9_-]{8,}\.(eyJ[A-Za-z0-9_-]{8,})\.[A-Za-z0-9_-]{10,}/g)) {
+      try {
+        if (JSON.parse(Buffer.from(m[1], 'base64url').toString()).role === 'service_role') fail(w, `clé service_role trouvée dans ${f.replace(root, '')}`)
+      } catch {
+        // pas un JWT lisible : ignoré
+      }
+    }
+  }
+  // script SQL : sécurité activée, 4 règles « chacun le sien », rien pour les non connectés, suppression de compte limitée à soi
+  const sql = fs.readFileSync(new URL('../supabase/schema.sql', import.meta.url), 'utf8')
+  const need = [
+    [/enable row level security/i, 'Row Level Security activée'],
+    [/create policy "sync_rows_select_own"[\s\S]*?using \(user_id = \(select auth\.uid\(\)\)\)/i, 'règle de lecture limitée à son propre compte'],
+    [/create policy "sync_rows_insert_own"[\s\S]*?with check \(user_id = \(select auth\.uid\(\)\)\)/i, 'règle d\'ajout limitée à son propre compte'],
+    [/create policy "sync_rows_update_own"[\s\S]*?using \(user_id = \(select auth\.uid\(\)\)\)[\s\S]*?with check \(user_id = \(select auth\.uid\(\)\)\)/i, 'règle de modification limitée à son propre compte'],
+    [/create policy "sync_rows_delete_own"[\s\S]*?using \(user_id = \(select auth\.uid\(\)\)\)/i, 'règle de suppression limitée à son propre compte'],
+    [/revoke all on public\.sync_rows from anon/i, 'aucun accès pour les non connectés'],
+    [/references auth\.users \(id\) on delete cascade/i, 'les lignes disparaissent avec le compte'],
+    [/delete from auth\.users where id = auth\.uid\(\)/i, 'la suppression ne vise que le compte connecté'],
+    [/grant execute on function public\.delete_my_account\(\) to authenticated/i, 'suppression réservée aux comptes connectés'],
+    [/revoke all on function public\.delete_my_account\(\) from anon/i, 'suppression interdite aux non connectés'],
+  ]
+  for (const [re, label] of need) if (!re.test(sql)) fail(w, `schema.sql : ${label} manquant`)
+  if (/to\s+(anon|public)\b/i.test(sql.replace(/revoke[^;]*;/gi, ''))) fail(w, 'schema.sql : un droit est donné à anon ou public')
+  if (/disable row level security|using \(true\)|with check \(true\)/i.test(sql)) fail(w, 'schema.sql : règle de sécurité trop ouverte')
+  const tablesInSql = /tbl in \(([^)]*)\)/.exec(sql)?.[1].match(/'([^']+)'/g)?.map((s) => s.slice(1, -1)) ?? []
+  if (canon([...tablesInSql].sort()) !== canon([...SYNC_TABLES].sort())) fail(w, 'schema.sql : la liste des tables autorisées doit être la même que SYNC_TABLES')
+  // l'appli ne contient aucun mot de passe en clair et ne le garde pas
+  const authSrc = fs.readFileSync(new URL('../src/lib/auth.js', import.meta.url), 'utf8')
+  if (/localStorage\.setItem|sessionStorage|console\.log\([^)]*password/i.test(authSrc)) fail(w, 'auth.js ne doit jamais garder ni afficher le mot de passe')
+  console.log(`Comptes : pseudo, mot de passe, clés (aucune clé secrète dans ${scanned} fichiers), script SQL de sécurité vérifiés`)
 }
 
 // ---------- Compte rendu ----------

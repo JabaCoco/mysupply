@@ -43,6 +43,9 @@ export default defineConfig({
       workbox: {
         // Les adresses …/rss/… sont des flux, jamais des pages de l'appli
         navigateFallbackDenylist: [/\/rss\//],
+        // Le fichier principal de l'appli (cours, Atelier, anglais, comptes…) dépasse 2 Mo : sans ce réglage, le build échoue
+        // et l'appli ne serait plus gardée pour le mode hors ligne.
+        maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
       },
       manifest: {
         // Nom affiché sous l'icône (écran d'accueil iPhone / Android, menu Démarrer et barre des tâches Windows)

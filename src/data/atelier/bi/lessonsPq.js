@@ -197,7 +197,12 @@ export const PQ_LESSONS = [
         })
       },
       () => {
-        const vals = Array.from({ length: 3 }, () => ({ k: int(1, 9), c: int(100, 999), d: pick([0, 25, 50, 75]) }))
+        // trois montants TOUS différents (sinon la correction a deux lignes identiques)
+        const vals = []
+        while (vals.length < 3) {
+          const v = { k: int(1, 9), c: int(100, 999), d: pick([0, 25, 50, 75]) }
+          if (!vals.some((o) => o.k === v.k && o.c === v.c && o.d === v.d)) vals.push(v)
+        }
         const txt = vals.map((v) => `${v.k} ${v.c},${String(v.d).padStart(2, '0')}`)
         const nums = vals.map((v) => v.k * 1000 + v.c + v.d / 100)
         const total = nums.reduce((s, x) => s + x, 0)

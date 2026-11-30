@@ -2,11 +2,11 @@
 // Les fonctions « pures » (validateBackup, mergeRow) sont testées par `npm run verify`.
 // Le cache des flux d'actualité (feeds) n'est pas sauvegardé : il se reconstruit tout seul.
 
-import { mergeBadge } from './badgeRules.js'
+import { mergeRecord } from './syncMerge.js'
 
 export const BACKUP_FORMAT = 'appli-supply-chain-backup'
 export const BACKUP_VERSION = 1
-export const SKIP_TABLES = ['feeds']
+export const SKIP_TABLES = ['feeds', 'syncLog'] // cache des flux et données techniques de synchronisation : rien à sauvegarder
 const ITEM_TYPES = ['fiche', 'flashcard', 'qcm', 'qa', 'exercice']
 
 // Numéro de ligne et de colonne d'une position dans le texte
@@ -59,16 +59,10 @@ export function validateBackup(text, schema) {
   return { ok: errors.length === 0, errors: errors.slice(0, 30), data: errors.length ? null : data }
 }
 
-// Fusion d'une ligne de la sauvegarde avec la ligne locale : renvoie la ligne à garder.
+// Fusion d'une ligne de la sauvegarde avec la ligne locale : renvoie la ligne à garder (la ligne locale elle-même si rien ne change).
+// Mêmes règles que la synchronisation avec le compte (voir syncMerge.js) : XP du jour le plus haut, meilleurs scores,
+// badge le plus ancien, favori modifié en dernier, carte révisée en dernier, etc. Tables non synchronisées : on garde l'existant.
 export function mergeRow(table, local, incoming) {
   if (!local) return incoming
-  if (table === 'activity') return { ...local, ...(local.daily || incoming.daily ? { daily: true } : {}), xp: Math.max(local.xp ?? 0, incoming.xp ?? 0), celebrated: Boolean(local.celebrated || incoming.celebrated) }
-  // Badges : on garde la date d'obtention la plus ancienne (jamais de badge perdu)
-  if (table === 'badges') return mergeBadge(local, incoming)
-  // Favoris : la modification la plus récente gagne (ajout ou retrait) ; un favori n'est jamais perdu sans retrait volontaire
-  if (table === 'favorites') return (incoming.updatedAt ?? 0) > (local.updatedAt ?? 0) ? incoming : local
-  if (table === 'rvProgress') return (incoming.last ?? '') > (local.last ?? '') ? incoming : local
-  if (table === 'rvLots') return (incoming.updatedAt ?? 0) > (local.updatedAt ?? 0) ? incoming : local
-  if (table === 'workshop') return (incoming.bestScore ?? 0) > (local.bestScore ?? 0) || (incoming.games ?? 0) > (local.games ?? 0) ? { ...local, ...incoming } : local
-  return local // autres tables : on garde ce qui existe déjà
+  return mergeRecord(table, local, incoming)
 }

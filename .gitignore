@@ -10,7 +10,12 @@ lerna-debug.log*
 node_modules
 dist
 dist-ssr
+dist-test
 *.local
+# Fichiers de réglages secrets éventuels : jamais envoyés sur GitHub
+.env
+.env.*
+*.pem
 
 # Editor directories and files
 .vscode/*

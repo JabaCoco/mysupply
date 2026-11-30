@@ -33,6 +33,8 @@ import Lexique from './pages/anglais/Lexique.jsx'
 import BadgesPage from './pages/badges/BadgesPage.jsx'
 import Favoris from './pages/favoris/Favoris.jsx'
 import BadgeWatcher from './components/BadgeWatcher.jsx'
+import SyncRunner from './components/SyncRunner.jsx'
+import Compte from './pages/compte/Compte.jsx'
 import { tabs } from './tabs.js'
 
 // Onglets déjà construits ; les autres affichent une page provisoire
@@ -80,6 +82,7 @@ export default function App() {
         <Route path="/revisions/exercice/:lotId/:itemId" element={<Exercise />} />
         <Route path="/badges" element={<BadgesPage />} />
         <Route path="/favoris" element={<Favoris />} />
+        <Route path="/compte" element={<Compte />} />
         <Route path="/anglais" element={<Anglais />} />
         <Route path="/anglais/lexique" element={<Lexique />} />
         <Route path="/anglais/:unitId/:lessonId" element={<EnglishLesson />} />
@@ -100,6 +103,8 @@ export default function App() {
       {!inLesson && <BottomNav />}
       {/* Détecte les badges gagnés et affiche la notification (invisible le reste du temps) */}
       <BadgeWatcher />
+      {/* Compte : met la synchronisation à jour quand la connexion change (invisible, inactif sans compte) */}
+      <SyncRunner />
     </div>
   )
 }
