@@ -294,3 +294,31 @@ Rappel : tout ce module est une **simulation**. Elle est annoncée comme telle d
 **Technique** : le fichier principal de l'appli dépasse maintenant 2 Mo (bibliothèque Supabase) : j'ai relevé la limite de mise en cache hors ligne (`maximumFileSizeToCacheInBytes` à 6 Mo dans `vite.config.js`), sans quoi **le build échoue**. Nouveau paquet d'exécution : `@supabase/supabase-js` ; paquet de test seulement : `fake-indexeddb`.
 
 **Tests** : `npm run verify` (règles de fusion : 3 600 cas aléatoires ; deux appareils qui se croisent hors ligne ; ligne plus faible venue du compte qui ne fait jamais reculer ; lot supprimé qui ne revient pas ; pannes réseau à l'envoi et à la récupération ; changement de compte ; 3 000 lignes ; pseudo, mot de passe, clés ; **aucune clé secrète dans les fichiers** ; script SQL : sécurité activée et règles « chacun les siennes »). **Edge, contre un faux serveur** (80 vérifications dont 79 sans réserve ; la 80e est un message de console attendu quand le faux serveur coupe volontairement la connexion) : création et refus des mauvais pseudos / mots de passe, premier envoi, second appareil, hors ligne, serveur injoignable, déconnexion, connexion effacée, autre compte, double confirmation de suppression (pseudo exact), 4 largeurs d'écran. **Pas encore fait** : essai contre le vrai Supabase (`npm run test:supabase`), Safari / iPhone, appli installée sur l'écran d'accueil.
+## Bilan final (2026-12-03) : ce qui reste incertain
+
+**Vérifié le 2026-12-03** : `npm run verify` sans erreur, `npm run build` OK, `npm run lint` sans erreur (anciens avertissements seulement), test de sécurité sur le vrai projet Supabase 29 / 29, essai complet dans Edge 20 / 20. Historique Git nettoyé du nom d'utilisateur Windows, du prénom et de l'adresse e-mail (aucun texte, aucun message de commit n'en contient).
+
+**1. Jamais testé ailleurs que dans Edge (Chromium)** : tous les essais de bout en bout ont été faits avec Edge piloté par un script.
+- **[à tester par toi — action demandée]** **Chrome sur ton PC** : créer le compte, envoyer la progression, se reconnecter.
+- **[à tester par toi — action demandée]** **iPhone, Safari ET appli installée sur l'écran d'accueil** : connexion qui reste active, synchronisation, import / export / copier-coller de l'onglet Révisions (feuille de partage), voix (synthèse et micro), installation, nom et icône. Safari n'a jamais été utilisé pendant le développement. Rappel : Safari et l'appli installée ont deux stockages séparés.
+- **[non testé]** Firefox (pas de reconnaissance vocale), Android, lecteurs d'écran, tablette réelle.
+
+**2. Supabase**
+- **[non vécu]** La mise en pause réelle du projet (après ~7 jours sans activité) : l'appli traite l'erreur comme « hors ligne », mais ce n'est pas arrivé. Marche à suivre dans le README.
+- **[limite]** XP du jour = le plus haut des deux appareils (pas la somme) ; défi du jour et mots du jour propres à chaque appareil ; pas de changement de mot de passe ; mot de passe perdu = compte perdu.
+- **[limite]** Inscription ouverte à qui connaît l'adresse du projet (pas d'anti-robot) ; quotas gratuits très au-dessus d'un usage personnel.
+- **[à surveiller]** La clé « publishable » remplace l'ancienne « anon » ; si Supabase change encore ses clés, mettre à jour `src/lib/supabaseConfig.js` (clé publique uniquement).
+
+**3. Mise en ligne**
+- **[limite connue]** GitHub désactive les exécutions planifiées (toutes les 2 h) d'un dépôt public sans activité pendant 60 jours : l'Actu se fige jusqu'à ce qu'on les relance (onglet Actions → Run workflow). Voir le README.
+- **[à vérifier après le `git push` forcé]** que `build` puis `deploy` passent au vert et que l'appli s'affiche (Ctrl + F5).
+- **[à savoir]** Les flux d'actualité dépendent de sites tiers (YouTube, presse) : un flux peut disparaître sans prévenir.
+
+**4. Contenu (déjà signalé dans les sections ci-dessus)** : notions et chiffres des 16 lots à relire par toi ; Power Query / Power BI : syntaxe M et DAX jamais essayée dans les vrais outils ; tri des actualités par mots-clés (quelques erreurs de classement possibles).
+
+**5. Historique Git réécrit**
+- Les identifiants de commit ont tous changé. L'ancienne version complète est dans `..\sauvegardes\depot-avant-reecriture-2026-12-03\` (**contient l'ancien historique : ne jamais la publier**), en plus de `avant-anonymisation.bundle` et de l'archive ZIP.
+- **[à savoir]** GitHub peut garder un moment, dans son cache, les anciens commits accessibles par leur adresse exacte, même après l'envoi forcé ; seul le contenu de l'ancien CLAUDE.md (nom de dossier Windows) était en cause. Pour une suppression garantie, il faudrait supprimer puis recréer le dépôt (à ne faire que si tu y tiens).
+- Le prénom utilisé comme pseudo d'essai dans `scripts/verify.mjs` a été remplacé par `pseudo-test` : seul changement de contenu par rapport à avant la réécriture (le build est identique, ce fichier n'en fait pas partie).
+
+**Actions pour toi** : (a) taper les commandes de mise en ligne (voir le récapitulatif), (b) essayer Chrome PC puis iPhone (Safari et appli installée), (c) noter ton mot de passe, (d) garder une sauvegarde exportée, (e) ouvrir l'appli connectée au moins une fois par semaine.
