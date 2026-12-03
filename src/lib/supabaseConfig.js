@@ -12,5 +12,5 @@
 // Pour les tests uniquement : les variables VITE_SUPABASE_URL / VITE_SUPABASE_KEY (fichier .env.local, jamais envoyé sur GitHub)
 // remplacent les deux valeurs ci-dessous.
 const env = import.meta.env ?? {}
-export const SUPABASE_URL = env.VITE_SUPABASE_URL || ''
-export const SUPABASE_KEY = env.VITE_SUPABASE_KEY || ''
+export const SUPABASE_URL = env.VITE_SUPABASE_URL || 'https://zqzhggubxmzpwdubnscb.supabase.co'
+export const SUPABASE_KEY = env.VITE_SUPABASE_KEY || 'sb_publishable_bdfM_tCgfu5nS_r_bWmJWg_TT_f0bht'
